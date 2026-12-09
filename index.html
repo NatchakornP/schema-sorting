@@ -1,0 +1,459 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Schema Sorter</title>
+<meta name="claude:search" content="A short quiz game about Jean Piaget's theory of cognitive development, built around everyday objects such as plates, bowls, pencils, pens, scissors and knives. Players decide whether a new object is assimilated or needs accommodation, then match small scenes to Piaget's four stages. Works with mouse or keys A to D. Also called a classroom quiz, psychology study game or trivia round.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one centred column. A "schema card" (what the child knows) sits beside a "new object" card; answers sit below; a feedback panel shows what changes in the child's mind. */
+:root{
+  --bg:#eef2f7; --surface:#ffffff; --tile:#f3f6fb; --ink:#1c2535; --muted:#566379; --line:#d3dbe6;
+  --accent:#0b7a6b; --accent-ink:#ffffff; --sun:#f3b73c;
+  --good:#14804f; --good-bg:#e1f4ea; --bad:#c23b32; --bad-bg:#fbe7e5;
+  --plate:#ffffff; --metal:#b4bfce; --wood:#e8b873; --blue:#3f7bd6; --red:#d9483f; --pink:#f2a0b0; --soup:#e8923a; --water:#86cdea;
+  --display:'Bricolage Grotesque','Trebuchet MS',system-ui,sans-serif;
+  --text:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1520; --surface:#172131; --tile:#1d2a3d; --ink:#e9eff7; --muted:#9bacc2; --line:#2b3b52;
+    --accent:#3cc4ae; --accent-ink:#04221d; --sun:#f5c04a;
+    --good:#46d29a; --good-bg:#123a2c; --bad:#ff7b72; --bad-bg:#3f1d1f;
+    --plate:#e8edf4; --metal:#8795aa; --wood:#d9a45c; --blue:#5f9bf0; --red:#ef6a60; --pink:#e48a9d; --soup:#f0a24d; --water:#6fbfdf;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1520; --surface:#172131; --tile:#1d2a3d; --ink:#e9eff7; --muted:#9bacc2; --line:#2b3b52;
+  --accent:#3cc4ae; --accent-ink:#04221d; --sun:#f5c04a;
+  --good:#46d29a; --good-bg:#123a2c; --bad:#ff7b72; --bad-bg:#3f1d1f;
+  --plate:#e8edf4; --metal:#8795aa; --wood:#d9a45c; --blue:#5f9bf0; --red:#ef6a60; --pink:#e48a9d; --soup:#f0a24d; --water:#6fbfdf;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--ink); font:16px/1.5 var(--text);
+  padding-block:28px 40px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.wrap{max-width:900px;margin:0 auto;display:grid;gap:1.5rem}
+section{display:grid;gap:1.25rem;min-width:0}
+h1,h2{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.02em}
+h1{font-size:clamp(2.6rem,8vw,4.5rem);line-height:.98;font-weight:800}
+p{margin:0;max-width:65ch}
+.eyebrow,.tag{font-size:.75rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.lede{font-size:1.2rem;color:var(--muted)}
+.btn{
+  font:600 1rem var(--text); padding:.85rem 1.5rem; border-radius:12px; cursor:pointer;
+  border:2px solid var(--ink); background:var(--surface); color:var(--ink);
+}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:hover{filter:brightness(1.06)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+
+/* icons */
+svg .ln{stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+svg .fp{fill:var(--plate)} svg .fw{fill:var(--wood)} svg .fm{fill:var(--metal)} svg .fn{fill:none}
+.tile{background:var(--tile);border-radius:12px;display:grid;place-items:center;padding:.5rem}
+.tile svg{width:min(100%,140px);height:auto;aspect-ratio:1}
+
+/* start */
+.preview{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;max-width:520px}
+.rounds{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.rounds div{background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:1rem 1.1rem;display:grid;gap:.3rem;align-content:start}
+.rounds b{font-family:var(--display);font-size:1.2rem}
+.rounds span{color:var(--muted);font-size:.95rem}
+.note{color:var(--muted);font-size:.95rem}
+
+/* play */
+.hud{display:flex;flex-wrap:wrap;gap:.6rem 1rem;justify-content:space-between;align-items:center}
+.chip{background:var(--ink);color:var(--bg);border-radius:999px;padding:.3rem .9rem;font-size:.8rem;font-weight:600;letter-spacing:.04em}
+.stats{display:flex;gap:1.1rem;font-variant-numeric:tabular-nums;font-weight:600}
+.stats span{color:var(--muted);font-weight:500}
+.prog{display:flex;gap:6px}
+.prog span{flex:1;height:8px;border-radius:4px;background:var(--line)}
+.prog .ok{background:var(--good)} .prog .bad{background:var(--bad)} .prog .now{background:var(--ink)}
+h2{font-size:clamp(1.45rem,3.8vw,2.1rem);line-height:1.15;font-weight:600}
+.ask{color:var(--muted);font-size:1.05rem}
+.scene{display:grid;gap:1rem;align-items:center}
+.scene.sort{grid-template-columns:1fr auto 1fr}
+.card{margin:0;background:var(--surface);border:2px solid var(--line);border-radius:18px;padding:1rem;display:grid;gap:.55rem;min-width:0}
+.card.known{border-style:dashed;border-color:var(--muted)}
+.card .nm{font-family:var(--display);font-weight:800;font-size:1.3rem;line-height:1.15}
+.card p{color:var(--muted);font-size:.95rem}
+.card.single{max-width:300px}
+.card.single figcaption{color:var(--muted);font-size:.95rem}
+.arrow{color:var(--muted)} .arrow svg{width:44px;height:44px;display:block}
+.opts{display:grid;gap:.75rem}
+.opts.two,.opts.four{grid-template-columns:1fr 1fr}
+.opt{
+  display:grid;grid-template-columns:auto 1fr;gap:.9rem;align-items:center;text-align:left;
+  font:inherit;color:var(--ink);background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:.95rem 1.1rem;cursor:pointer;min-width:0;
+}
+.opt:hover{border-color:var(--ink)}
+.opt .key{width:2.1rem;height:2.1rem;border-radius:8px;background:var(--tile);display:grid;place-items:center;font:800 1rem var(--display)}
+.opt .t{display:block;font-weight:600;font-size:1.12rem;line-height:1.2}
+.opt .s{display:block;color:var(--muted);font-size:.9rem}
+.opts.done .opt{pointer-events:none}
+.opt.right{border-color:var(--good);background:var(--good-bg)}
+.opt.wrong{border-color:var(--bad);background:var(--bad-bg)}
+.opt.dim{opacity:.55}
+.fb{background:var(--surface);border:2px solid var(--line);border-radius:18px;padding:1.25rem;display:grid;gap:.8rem}
+.fb.ok{border-color:var(--good)} .fb.no{border-color:var(--bad)}
+.vd{font:800 1.6rem var(--display)}
+.fb.ok .vd{color:var(--good)} .fb.no .vd{color:var(--bad)}
+.lead{font-weight:600}
+.mind{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+.plus{font:800 1.8rem var(--display);color:var(--muted)}
+.mini{display:flex;gap:.8rem;align-items:center;background:var(--tile);border:2px solid transparent;border-radius:12px;padding:.6rem .9rem;min-width:0}
+.mini.new{border-color:var(--accent)}
+.mini .mt svg{width:56px;height:56px;display:block}
+.mini .nm{font-weight:600}
+.mini p{color:var(--muted);font-size:.9rem}
+.badge{background:var(--accent);color:var(--accent-ink);font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border-radius:6px;padding:.1rem .4rem;margin-left:.4rem}
+.fb .btn{justify-self:start}
+
+/* end */
+.big{font:800 clamp(4rem,14vw,7rem)/1 var(--display);font-variant-numeric:tabular-nums}
+.big small{font-size:.4em;color:var(--muted);font-weight:600}
+.recap{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin:0}
+.recap div{background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:.9rem 1rem}
+.recap dt{font:800 1.1rem var(--display)} .recap dd{margin:.2rem 0 0;color:var(--muted);font-size:.92rem}
+.review{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.review li{display:flex;flex-wrap:wrap;gap:.3rem .9rem;align-items:center;background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:.6rem .9rem}
+.review .n{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;min-width:1.5rem}
+.review .what{flex:1 1 12rem;min-width:0;font-weight:500}
+.review .ans{color:var(--muted);font-size:.92rem}
+.pill{font-size:.75rem;font-weight:600;border-radius:999px;padding:.15rem .65rem}
+.pill.ok{background:var(--good-bg);color:var(--good)} .pill.no{background:var(--bad-bg);color:var(--bad)}
+.src{color:var(--muted);font-size:.85rem;max-width:70ch}
+
+@media (max-width:640px){
+  .scene.sort{grid-template-columns:1fr}
+  .arrow{justify-self:center;transform:rotate(90deg)}
+  .opts.two,.opts.four,.rounds,.recap{grid-template-columns:1fr}
+  .preview{grid-template-columns:repeat(2,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+
+<div class="wrap">
+  <section id="v-start">
+    <p class="eyebrow">Piaget · Cognitive development</p>
+    <h1>Schema Sorter</h1>
+    <p class="lede">Help Mia make sense of plates, bowls, pencils and scissors. Ten quick questions on assimilation, accommodation and Piaget's four stages.</p>
+    <div class="preview" id="preview" aria-hidden="true"></div>
+    <div class="rounds">
+      <div><b>Round 1 · 6 questions</b><span>Fit or change? Decide if Mia can use what she already knows or has to build something new.</span></div>
+      <div><b>Round 2 · 4 questions</b><span>Which stage? Match everyday scenes to the four stages of cognitive development.</span></div>
+    </div>
+    <div class="row">
+      <button id="start" class="btn primary" type="button">Start the game</button>
+      <span class="note">Presenting live? Let the audience vote by raising hands, then click their answer or press A to D.</span>
+    </div>
+  </section>
+
+  <section id="v-play" hidden>
+    <div class="hud">
+      <span class="chip" id="round"></span>
+      <div class="stats"><div><span>Question</span> <b id="qnum"></b></div><div><span>Score</span> <b id="score">0</b></div><div><span>Streak</span> <b id="streak">0</b></div></div>
+    </div>
+    <div class="prog" id="prog" aria-hidden="true"></div>
+    <h2 id="story"></h2>
+    <p class="ask" id="ask"></p>
+    <div id="scene"></div>
+    <div class="opts" id="opts"></div>
+    <div id="fb" class="fb" aria-live="polite" hidden></div>
+  </section>
+
+  <section id="v-end" hidden>
+    <p class="eyebrow">Final score</p>
+    <div class="big"><span id="fscore"></span><small> / <span id="ftotal"></span></small></div>
+    <h2 id="fmsg"></h2>
+    <p class="note" id="fbest"></p>
+    <dl class="recap">
+      <div><dt>Assimilation</dt><dd>Fit new information into what you already know.</dd></div>
+      <div><dt>Accommodation</dt><dd>Change what you know to fit something new.</dd></div>
+      <div><dt>Adaptation</dt><dd>Both together: a better understanding of the world.</dd></div>
+    </dl>
+    <p class="note">Piaget's stages help us understand each child's development. They are not strict rules.</p>
+    <ul class="review" id="review"></ul>
+    <div class="row"><button id="again" class="btn primary" type="button">Play again</button></div>
+  </section>
+
+  <p class="src">Based on Jean Piaget, The Development of Intelligence in Children, in the summary of Schleicher &amp; Bøjgaard (2022), pp. 73–81.</p>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var wrap = function(s){ return '<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">' + s + '</svg>'; };
+  var dots = function(n){
+    var o = '';
+    for (var k = 0; k < n; k++){
+      var a = k / n * Math.PI * 2;
+      o += '<circle cx="' + (60 + 41.5 * Math.cos(a)).toFixed(1) + '" cy="' + (60 + 41.5 * Math.sin(a)).toFixed(1) + '" r="3" style="fill:var(--blue)"/>';
+    }
+    return o;
+  };
+  var pencil = function(c){
+    return wrap('<g transform="translate(60 60) rotate(-40) translate(-51 -60)">' +
+      '<rect class="ln" x="20" y="50" width="54" height="20" style="fill:var(' + c + ')"/>' +
+      '<polygon class="ln fw" points="20,50 20,70 5,60"/><polygon points="11,56 11,64 5,60" style="fill:var(--ink)"/>' +
+      '<rect class="ln fm" x="74" y="50" width="8" height="20"/>' +
+      '<rect class="ln" x="82" y="50" width="14" height="20" rx="5" style="fill:var(--pink)"/></g>');
+  };
+  var scissors = function(c){
+    var blade = function(x1, x2){
+      return '<line x1="' + x1 + '" y1="86" x2="' + x2 + '" y2="14" style="stroke:var(--ink);stroke-width:13"/>' +
+             '<line x1="' + x1 + '" y1="86" x2="' + x2 + '" y2="14" style="stroke:var(--metal);stroke-width:7"/>';
+    };
+    var ring = function(cx){
+      return '<circle cx="' + cx + '" cy="97" r="11" style="stroke:var(--ink);stroke-width:12"/>' +
+             '<circle cx="' + cx + '" cy="97" r="11" style="stroke:var(' + c + ');stroke-width:6"/>';
+    };
+    return wrap('<g style="fill:none;stroke-linecap:round">' + blade(42, 86) + blade(78, 34) + ring(36) + ring(84) + '</g>' +
+      '<circle class="ln fm" cx="60" cy="56.6" r="4"/>');
+  };
+  var ICON = {
+    plate: function(){ return wrap('<circle class="ln fp" cx="60" cy="60" r="50"/><circle class="fn" cx="60" cy="60" r="34" style="stroke:var(--line);stroke-width:3"/>'); },
+    plateBlue: function(){ return wrap('<circle class="ln fp" cx="60" cy="60" r="50"/><circle class="fn" cx="60" cy="60" r="34" style="stroke:var(--blue);stroke-width:5"/>' + dots(10)); },
+    bowl: function(){ return wrap('<path class="fn" d="M44 34 q-6 -7 0 -13 M60 34 q-6 -7 0 -13 M76 34 q-6 -7 0 -13" style="stroke:var(--muted);stroke-width:3;stroke-linecap:round"/>' +
+      '<path class="ln fp" d="M10 54 C10 92 34 108 60 108 C86 108 110 92 110 54 Z"/><ellipse class="ln fp" cx="60" cy="54" rx="50" ry="11"/><ellipse cx="60" cy="55" rx="42" ry="7" style="fill:var(--soup)"/>'); },
+    pencilY: function(){ return pencil('--sun'); },
+    pencilR: function(){ return pencil('--red'); },
+    pen: function(){ return wrap('<g transform="translate(60 60) rotate(-40) translate(-50 -60)">' +
+      '<polygon class="ln fm" points="22,53 22,67 5,60"/><rect class="ln" x="22" y="53" width="56" height="14" style="fill:var(--blue)"/>' +
+      '<rect class="ln" x="78" y="53" width="16" height="14" rx="6" style="fill:var(--blue)"/><rect class="ln fm" x="52" y="47" width="38" height="5" rx="2.5"/></g>'); },
+    scisBlue: function(){ return scissors('--blue'); },
+    scisRed: function(){ return scissors('--red'); },
+    knife: function(){ return wrap('<g transform="translate(60 60) rotate(-35) translate(-56 -58)">' +
+      '<path class="ln fm" d="M32 50 H84 Q104 52 106 66 H32 Z"/><rect class="ln fw" x="6" y="49" width="32" height="18" rx="6"/>' +
+      '<circle cx="16" cy="58" r="2" style="fill:var(--ink)"/><circle cx="28" cy="58" r="2" style="fill:var(--ink)"/></g>'); },
+    cloth: function(){ return wrap('<path class="ln" d="M12 100 Q14 34 60 30 Q106 34 108 100 Z" style="fill:var(--blue)"/>' +
+      '<path class="fn" d="M36 98 Q38 62 52 48 M72 98 Q74 66 84 54" style="stroke:var(--plate);stroke-width:3;stroke-linecap:round;opacity:.6"/>'); },
+    pour: function(){
+      var cup = 'M8 56 H50 L46 100 Q46 106 40 106 H18 Q12 106 12 100 Z';
+      var glass = 'M72 14 H100 L97 102 Q97 108 91 108 H81 Q75 108 75 102 Z';
+      return wrap('<path class="fp" d="' + cup + '"/><path d="M9.5 72 H48.5 L46 100 Q46 106 40 106 H18 Q12 106 12 100 Z" style="fill:var(--water)"/><path class="ln fn" d="' + cup + '"/>' +
+        '<path class="fp" d="' + glass + '"/><path d="M73.2 50 H98.8 L97 102 Q97 108 91 108 H81 Q75 108 75 102 Z" style="fill:var(--water)"/><path class="ln fn" d="' + glass + '"/>' +
+        '<path class="fn" d="M54 82 H66 M61 76 L67 82 L61 88" style="stroke:var(--ink);stroke-width:3;stroke-linecap:round;stroke-linejoin:round"/>');
+    }
+  };
+
+  var SORT = [
+    { t: "Assimilation", s: "It fits what Mia already knows" },
+    { t: "Accommodation", s: "Mia has to change what she knows" }
+  ];
+  var STAGE = [
+    { t: "Sensorimotor", s: "0–2 years" },
+    { t: "Preoperational", s: "2–6 years" },
+    { t: "Concrete operational", s: "6–11 years" },
+    { t: "Formal operational", s: "11–14 years" }
+  ];
+  var ROUNDS = ["Round 1 · Fit or change?", "Round 2 · Which stage?"];
+
+  /* Edit the questions here. answer = index into SORT or STAGE. */
+  var Q = [
+    { round: 0, type: "sort", answer: 0,
+      story: "Mia knows what a plate is. At a friend’s house she sees a blue plate with flowers.",
+      known: { icon: "plate", name: "Plate", desc: "Flat and round. You eat from it." },
+      seen: { icon: "plateBlue", label: "Blue plate with flowers" },
+      why: "The new plate fits Mia’s existing schema, so she can use it as it is. Nothing has to change.",
+      after: { kind: "same", text: "Same schema. It now covers one more plate." } },
+    { round: 0, type: "sort", answer: 1,
+      story: "Later Mia is given soup in a deep bowl. She calls it a plate.",
+      known: { icon: "plate", name: "Plate", desc: "Flat and round. You eat from it." },
+      seen: { icon: "bowl", label: "Deep bowl with soup" },
+      why: "A bowl is deep and holds liquid, so it does not fit “flat plate”. Mia must change her understanding and make a new category.",
+      after: { kind: "new", icon: "bowl", name: "Bowl", desc: "Deep. Holds soup." } },
+    { round: 0, type: "sort", answer: 0,
+      story: "Mia writes with her yellow pencil. At school she is handed a red pencil.",
+      known: { icon: "pencilY", name: "Pencil", desc: "A wooden stick that writes on paper." },
+      seen: { icon: "pencilR", label: "Red pencil" },
+      why: "It is another pencil, so it fits the schema Mia already has. She simply uses what she knows.",
+      after: { kind: "same", text: "Same schema. It now covers one more pencil." } },
+    { round: 0, type: "sort", answer: 1,
+      story: "Mia thinks everything that cuts is a pair of scissors. Then she sees her dad cut bread.",
+      known: { icon: "scisBlue", name: "Scissors", desc: "Mia thinks everything that cuts is scissors." },
+      seen: { icon: "knife", label: "Bread knife" },
+      why: "The knife cuts, but it is not scissors. Mia has to adjust her idea and create a new category, just like a child who learns that a cat is not a dog.",
+      after: { kind: "new", icon: "knife", name: "Knife", desc: "Cuts with one blade." } },
+    { round: 0, type: "sort", answer: 1,
+      story: "Mia’s pencil writes in grey and can be erased. Now she tries a pen.",
+      known: { icon: "pencilY", name: "Pencil", desc: "Writes on paper. You can erase it." },
+      seen: { icon: "pen", label: "Pen with ink" },
+      why: "Ink cannot be erased, so the pen does not fit the pencil schema. Mia has to change her understanding of writing tools.",
+      after: { kind: "new", icon: "pen", name: "Pen", desc: "Writes in ink. Cannot be erased." } },
+    { round: 0, type: "sort", answer: 0,
+      story: "Mia knows scissors from the kitchen drawer. At nursery she gets a pair with red handles and round tips.",
+      known: { icon: "scisBlue", name: "Scissors", desc: "Two blades and two finger holes. Cuts paper." },
+      seen: { icon: "scisRed", label: "Child scissors with red handles" },
+      why: "Two blades, two finger holes: it is still scissors. Mia can use her existing schema without changing it.",
+      after: { kind: "same", text: "Same schema. It now covers one more pair of scissors." } },
+
+    { round: 1, type: "stage", answer: 2, icon: "pour",
+      story: "A child watches water being poured from a wide cup into a tall, thin glass. She says: “It’s still the same amount of water.”",
+      caption: "Wide cup to tall glass",
+      why: "She understands conservation: a quantity stays the same even when its shape changes. This is typical of the concrete operational stage." },
+    { round: 1, type: "stage", answer: 0, icon: "cloth",
+      story: "A baby watches a pencil being covered with a cloth. She pulls the cloth away to look for it.",
+      caption: "Pencil hidden under a cloth",
+      why: "She has object permanence: she knows the pencil still exists when she cannot see it. This is typical of the sensorimotor stage." },
+    { round: 1, type: "stage", answer: 3, icon: "pencilY",
+      story: "A teenager asks: what would happen if every pencil at school were replaced by tablets? He lists possible outcomes before anyone tries it.",
+      caption: "Pencils replaced by tablets",
+      why: "Abstract, hypothetical thinking and drawing conclusions before testing them are typical of the formal operational stage." },
+    { round: 1, type: "stage", answer: 1, icon: "scisBlue",
+      story: "A four-year-old says her scissors are tired and need a nap. She also believes the sun follows her when she walks.",
+      caption: "Scissors that “need a nap”",
+      why: "Believing objects have feelings is animism, and thinking the sun follows her shows egocentric, intuitive thinking. Both are typical of the preoperational stage." }
+  ];
+
+  var views = { start: $("v-start"), play: $("v-play"), end: $("v-end") };
+  var view = "start", i = 0, score = 0, streak = 0, best = 0, locked = false, log = [];
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function show(n){
+    for (var k in views) views[k].hidden = (k !== n);
+    view = n;
+    window.scrollTo(0, 0);
+  }
+
+  $("preview").innerHTML = ["plate", "bowl", "pencilY", "scisBlue"].map(function(n){
+    return '<div class="tile">' + ICON[n]() + '</div>';
+  }).join("");
+
+  function arr(q){ return q.type === "sort" ? SORT : STAGE; }
+
+  function progress(){
+    var kids = $("prog").children;
+    for (var k = 0; k < kids.length; k++){
+      kids[k].className = log[k] ? (log[k].ok ? "ok" : "bad") : (k === i ? "now" : "");
+    }
+  }
+  function hud(){
+    $("score").textContent = score;
+    $("streak").textContent = streak;
+    $("qnum").textContent = (i + 1) + " / " + Q.length;
+    progress();
+  }
+
+  function begin(){
+    i = 0; score = 0; streak = 0; best = 0; log = [];
+    $("prog").innerHTML = Q.map(function(){ return "<span></span>"; }).join("");
+    show("play");
+    renderQ();
+  }
+
+  function renderQ(){
+    var q = Q[i], opts = arr(q);
+    locked = false;
+    $("round").textContent = ROUNDS[q.round];
+    $("story").textContent = q.story;
+    $("ask").textContent = q.type === "sort"
+      ? "Does the new object fit Mia’s schema, or does her schema have to change?"
+      : "Which stage of cognitive development does this show?";
+    if (q.type === "sort"){
+      $("scene").innerHTML =
+        '<div class="scene sort">' +
+          '<figure class="card known"><figcaption class="tag">Mia already knows</figcaption><div class="tile">' + ICON[q.known.icon]() + '</div><div class="nm">' + q.known.name + '</div><p>' + q.known.desc + '</p></figure>' +
+          '<div class="arrow" aria-hidden="true"><svg viewBox="0 0 44 44"><path d="M6 22 H34 M24 12 L34 22 L24 32" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+          '<figure class="card seen"><figcaption class="tag">Mia now sees</figcaption><div class="tile">' + ICON[q.seen.icon]() + '</div><div class="nm">' + q.seen.label + '</div></figure>' +
+        '</div>';
+    } else {
+      $("scene").innerHTML =
+        '<div class="scene"><figure class="card single"><div class="tile">' + ICON[q.icon]() + '</div><figcaption>' + q.caption + '</figcaption></figure></div>';
+    }
+    var box = $("opts");
+    box.className = "opts " + (opts.length === 2 ? "two" : "four");
+    box.innerHTML = "";
+    opts.forEach(function(o, k){
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "opt";
+      b.innerHTML = '<span class="key">' + "ABCD".charAt(k) + '</span><span><span class="t">' + o.t + '</span><span class="s">' + o.s + '</span></span>';
+      b.addEventListener("click", function(){ pick(k); });
+      box.appendChild(b);
+    });
+    $("fb").hidden = true;
+    $("fb").className = "fb";
+    hud();
+  }
+
+  function mini(ic, name, desc, isNew){
+    return '<div class="mini' + (isNew ? ' new' : '') + '"><div class="mt">' + ICON[ic]() + '</div><div><div class="nm">' + name + (isNew ? '<span class="badge">New</span>' : '') + '</div><p>' + desc + '</p></div></div>';
+  }
+
+  function pick(k){
+    if (locked) return;
+    locked = true;
+    var q = Q[i], opts = arr(q), ok = (k === q.answer);
+    var btns = $("opts").children;
+    $("opts").classList.add("done");
+    for (var n = 0; n < btns.length; n++){
+      if (n === q.answer) btns[n].classList.add("right");
+      else if (n === k) btns[n].classList.add("wrong");
+      else btns[n].classList.add("dim");
+    }
+    if (ok){ score++; streak++; if (streak > best) best = streak; } else { streak = 0; }
+    log.push({ q: q, ok: ok });
+    var A = opts[q.answer].t.toLowerCase();
+    var head = q.type === "sort" ? "It is " + A + "." : "This is the " + A + " stage.";
+    var html = '<div class="vd">' + (ok ? "Correct" : "Not quite") + '</div><p class="lead">' + head + '</p><p>' + q.why + '</p>';
+    if (q.type === "sort"){
+      html += '<div class="tag">In Mia’s mind</div><div class="mind">';
+      if (q.after.kind === "same"){
+        html += mini(q.known.icon, q.known.name, q.after.text, false);
+      } else {
+        html += mini(q.known.icon, q.known.name, "Stays as it is", false) + '<div class="plus" aria-hidden="true">+</div>' + mini(q.after.icon, q.after.name, q.after.desc, true);
+      }
+      html += '</div><p><b>Adaptation:</b> Mia now understands the world a little better.</p>';
+    }
+    html += '<button id="next" class="btn primary" type="button">' + (i === Q.length - 1 ? "See results" : "Next question") + '</button>';
+    var fb = $("fb");
+    fb.className = "fb " + (ok ? "ok" : "no");
+    fb.innerHTML = html;
+    fb.hidden = false;
+    $("next").addEventListener("click", next);
+    $("next").focus({ preventScroll: true });
+    fb.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    hud();
+  }
+
+  function next(){
+    if (i < Q.length - 1){ i++; renderQ(); window.scrollTo(0, 0); }
+    else finish();
+  }
+
+  function finish(){
+    $("fscore").textContent = score;
+    $("ftotal").textContent = Q.length;
+    var pct = score / Q.length;
+    $("fmsg").textContent = pct >= 0.9 ? "Excellent. You know Piaget’s theory well." : pct >= 0.7 ? "Strong work. A few ideas to revisit." : "A good start. Worth one more round.";
+    $("fbest").textContent = "Longest streak: " + best + " in a row.";
+    $("review").innerHTML = log.map(function(r, n){
+      var q = r.q, label = q.type === "sort" ? q.seen.label : q.caption;
+      return '<li><span class="n">' + (n + 1) + '</span><span class="what">' + label + '</span><span class="ans">' + arr(q)[q.answer].t + '</span><span class="pill ' + (r.ok ? 'ok' : 'no') + '">' + (r.ok ? 'Correct' : 'Missed') + '</span></li>';
+    }).join("");
+    show("end");
+  }
+
+  $("start").addEventListener("click", begin);
+  $("again").addEventListener("click", begin);
+
+  document.addEventListener("keydown", function(e){
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (view === "play" && !locked){
+      var idx = "abcd".indexOf(e.key.toLowerCase());
+      if (e.key.length === 1 && idx < 0){ var d = parseInt(e.key, 10); if (d >= 1 && d <= 4) idx = d - 1; }
+      if (e.key.length === 1 && idx > -1 && idx < arr(Q[i]).length){ pick(idx); e.preventDefault(); }
+    } else if (e.key === "Enter" && document.activeElement === document.body){
+      if (view === "play" && locked) next();
+      else if (view === "start" || view === "end") begin();
+    }
+  });
+})();
+</script>
+
+</body></html>
